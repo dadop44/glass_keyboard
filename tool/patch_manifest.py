@@ -2,7 +2,7 @@
 import pathlib
 
 p = pathlib.Path("android/app/src/main/AndroidManifest.xml")
-s = p.read_text()
+s = p.read_text(encoding="utf-8")
 
 if "GlassKeyboardService" not in s:
     service = """
@@ -22,5 +22,5 @@ if "GlassKeyboardService" not in s:
     s = s.replace("</application>", service + "</application>", 1)
 
 s = s.replace('android:label="glass_keyboard"', 'android:label="Glass Keyboard"')
-p.write_text(s)
+p.write_text(s, encoding="utf-8")
 print("manifest patched")

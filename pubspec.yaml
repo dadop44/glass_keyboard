@@ -1,7 +1,7 @@
 name: glass_keyboard
-description: Liquid glass keyboard for Android, built with Flutter.
+description: Bàn phím kính lỏng (liquid glass) cho Android, tiếng Việt Telex/VNI.
 publish_to: none
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

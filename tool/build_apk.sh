@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# 1) Generate the standard Android scaffolding, keeping our own Dart code + pubspec.
+# 1) Generate the standard Android scaffolding, keeping our Dart code + pubspec.
 if [ ! -d android ]; then
   tmp="$(mktemp -d)"
   cp -r lib "$tmp/lib" && cp pubspec.yaml "$tmp/pubspec.yaml"

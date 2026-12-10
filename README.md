@@ -1,18 +1,27 @@
-# Glass Keyboard (Flutter)
+# Glass Keyboard — bàn phím kính lỏng tiếng Việt (Flutter, Android)
 
-Liquid-glass Android keyboard. The keyboard UI is Flutter (`lib/keyboard.dart`);
-a small Kotlin `InputMethodService` hosts it and types into the focused field.
+## Lấy file APK
+**Cách A – GitHub (không cần cài gì):** đẩy thư mục này lên một repo GitHub (nhánh `main`) →
+tab *Actions* → *Build APK* → tải `GlassKeyboard-apk` (chứa `GlassKeyboard.apk`).
 
-## Get the APK
+**Cách B – máy tính:** cài Flutter + Android Studio (SDK) + JDK 17, rồi chạy
 
-**Option A – GitHub (no local setup):**
-push this folder to a GitHub repo (branch `main`) → *Actions* tab → *Build APK* → download
-the `GlassKeyboard-apk` artifact (contains `GlassKeyboard.apk`).
+    bash tool/build_apk.sh      # -> dist/GlassKeyboard.apk
 
-**Option B – your computer:** install Flutter + Android Studio (SDK) + JDK 17, then:
+## Cài đặt trên điện thoại
+Mở APK → mở app *Glass Keyboard* → **1 Bật bàn phím** → **2 Chọn làm bàn phím đang dùng**.
 
-    bash tool/build_apk.sh        # -> dist/GlassKeyboard.apk
+## Tính năng
+- Gõ tiếng Việt Telex / VNI (đặt dấu cũ *hòa* hoặc mới *hoà*), hủy dấu bằng gõ lặp, English
+- Gợi ý từ, học từ người dùng, gợi ý từ tiếp theo, vuốt để gõ (kể cả tiếng Việt)
+- Emoji (gần đây + 9 nhóm), bảng chỉnh sửa (chọn tất cả/cắt/sao chép/dán/mũi tên), dán từ clipboard
+- Vuốt phím cách để di chuyển con trỏ, vuốt trái phím xóa để xóa từng từ
+- Chế độ một tay, hàng số, 3 mức chiều cao, giao diện tự động/tối/sáng
+- Tối ưu cho điều hướng cử chỉ (vuốt) và 3 nút: tự chừa vùng thanh điều hướng, lề an toàn hai bên
+- Không học từ trong ô mật khẩu; mật khẩu/email/URL/số dùng bố cục thuần
 
-## Install
-Copy the APK to the phone and open it (allow "install unknown apps"), then open
-*Glass Keyboard* → **1 Enable keyboard** → **2 Switch to Glass Keyboard**.
+## Cấu trúc
+- `lib/vi_engine.dart` bộ gõ Telex/VNI · `lib/lexicon.dart` từ điển · `lib/swipe.dart` giải mã vuốt
+- `lib/keyboard.dart` giao diện bàn phím · `lib/setup_screen.dart` màn hình cài đặt
+- `overlay/kotlin/*` dịch vụ bàn phím Android (InputMethodService)
+- `test_dart/` kiểm thử bộ gõ: `dart run test_dart/engine_test.dart`

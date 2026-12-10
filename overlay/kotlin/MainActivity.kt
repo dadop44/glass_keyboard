@@ -23,6 +23,19 @@ class MainActivity : FlutterActivity() {
                             .showInputMethodPicker()
                         result.success(null)
                     }
+                    "getPrefs" -> result.success(Prefs.all(this))
+                    "setPref" -> {
+                        val k = call.argument<String>("key")
+                        val v = call.argument<String>("value")
+                        if (k != null && v != null) Prefs.set(this, k, v)
+                        result.success(null)
+                    }
+                    "status" -> {
+                        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                        val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
+                        val cur = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
+                        result.success(mapOf("enabled" to enabled, "selected" to cur.startsWith("$packageName/")))
+                    }
                     else -> result.notImplemented()
                 }
             }

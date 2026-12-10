@@ -19,6 +19,8 @@ jobs:
           channel: stable
           cache: true
       - run: bash tool/build_apk.sh
+      - name: Unit-test the typing engine
+        run: dart run test_dart/engine_test.dart && dart run test_dart/lex_test.dart
       - uses: actions/upload-artifact@v4
         with:
           name: GlassKeyboard-apk
