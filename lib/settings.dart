@@ -7,6 +7,12 @@ class KbSettings {
   String theme = 'auto'; // auto | dark | light
   String height = 'normal'; // low | normal | high
   String oneHand = 'off'; // off | left | right
+  String accent = 'blue'; // blue | purple | green | orange | pink
+  String frost = 'normal'; // clear | normal | frosted
+  String radius = 'medium'; // small | medium | large
+  String longPress = 'normal'; // short | normal | long
+  bool strip = true; // suggestion / tool strip visible
+  bool clipSuggest = true;
   bool numberRow = false;
   bool haptic = true;
   bool sound = false;
@@ -18,6 +24,31 @@ class KbSettings {
 
   KbSettings();
 
+  int get longPressMs => longPress == 'short' ? 250 : (longPress == 'long' ? 480 : 340);
+
+  Map<String, String> toMap() => {
+        'lang': lang,
+        'method': method,
+        'toneStyle': toneStyle,
+        'theme': theme,
+        'height': height,
+        'oneHand': oneHand,
+        'accent': accent,
+        'frost': frost,
+        'radius': radius,
+        'longPress': longPress,
+        'strip': '$strip',
+        'clipSuggest': '$clipSuggest',
+        'numberRow': '$numberRow',
+        'haptic': '$haptic',
+        'sound': '$sound',
+        'autoCap': '$autoCap',
+        'suggest': '$suggest',
+        'swipe': '$swipe',
+        'spaceCursor': '$spaceCursor',
+        'doubleSpace': '$doubleSpace',
+      };
+
   static bool _b(String? v, bool d) => v == null ? d : v == 'true';
 
   factory KbSettings.fromMap(Map<String, String> m) {
@@ -28,6 +59,12 @@ class KbSettings {
     s.theme = m['theme'] ?? s.theme;
     s.height = m['height'] ?? s.height;
     s.oneHand = m['oneHand'] ?? s.oneHand;
+    s.accent = m['accent'] ?? s.accent;
+    s.frost = m['frost'] ?? s.frost;
+    s.radius = m['radius'] ?? s.radius;
+    s.longPress = m['longPress'] ?? s.longPress;
+    s.strip = _b(m['strip'], s.strip);
+    s.clipSuggest = _b(m['clipSuggest'], s.clipSuggest);
     s.numberRow = _b(m['numberRow'], s.numberRow);
     s.haptic = _b(m['haptic'], s.haptic);
     s.sound = _b(m['sound'], s.sound);

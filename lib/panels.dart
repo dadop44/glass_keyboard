@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'emoji_data.dart';
@@ -76,6 +78,76 @@ class GlassButton extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: color,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Glass button that fires once on press and repeats while held (arrows, delete word).
+class RepeatGlassButton extends StatefulWidget {
+  const RepeatGlassButton({super.key, required this.pal, required this.onTick, this.icon, this.label});
+
+  final GlassPalette pal;
+  final VoidCallback onTick;
+  final IconData? icon;
+  final String? label;
+
+  @override
+  State<RepeatGlassButton> createState() => _RepeatGlassButtonState();
+}
+
+class _RepeatGlassButtonState extends State<RepeatGlassButton> {
+  Timer? _delay;
+  Timer? _rep;
+  bool _down = false;
+
+  void _start() {
+    widget.onTick();
+    _delay = Timer(const Duration(milliseconds: 400), () {
+      _rep = Timer.periodic(const Duration(milliseconds: 70), (_) => widget.onTick());
+    });
+    setState(() => _down = true);
+  }
+
+  void _stop() {
+    _delay?.cancel();
+    _rep?.cancel();
+    if (mounted) setState(() => _down = false);
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    _rep?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = widget.pal;
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (_) => _start(),
+      onPointerUp: (_) => _stop(),
+      onPointerCancel: (_) => _stop(),
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: CustomPaint(
+          painter: GlassPainter(kind: GlassKind.normal, pal: pal, pressed: _down),
+          child: Center(
+            child: widget.icon != null
+                ? Icon(widget.icon, color: pal.text, size: 22)
+                : Text(
+                    widget.label ?? '',
+                    style: TextStyle(
+                      color: pal.text,
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
                       decoration: TextDecoration.none,
@@ -222,15 +294,15 @@ class EditPanel extends StatelessWidget {
             b('Dán', 'paste'),
           ]),
           _row([
-            b('', 'left', icon: Icons.arrow_back_rounded),
-            b('', 'up', icon: Icons.arrow_upward_rounded),
-            b('', 'down', icon: Icons.arrow_downward_rounded),
-            b('', 'right', icon: Icons.arrow_forward_rounded),
+            RepeatGlassButton(pal: pal, icon: Icons.arrow_back_rounded, onTick: () => onAction('left')),
+            RepeatGlassButton(pal: pal, icon: Icons.arrow_upward_rounded, onTick: () => onAction('up')),
+            RepeatGlassButton(pal: pal, icon: Icons.arrow_downward_rounded, onTick: () => onAction('down')),
+            RepeatGlassButton(pal: pal, icon: Icons.arrow_forward_rounded, onTick: () => onAction('right')),
           ]),
           _row([
             b('Đầu dòng', 'home'),
             b('Cuối dòng', 'end'),
-            b('Xóa từ', 'deleteWord'),
+            RepeatGlassButton(pal: pal, label: 'Xóa từ', onTick: () => onAction('deleteWord')),
             GlassButton(pal: pal, label: 'ABC', kind: GlassKind.accent, onTap: onBack),
           ]),
         ],

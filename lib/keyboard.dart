@@ -186,6 +186,10 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
   int _enterAction = 0;
   String _clip = '';
   double _padL = 3, _padR = 3, _padB = 8;
+  bool _landscape = false, _tablet = false;
+  double _sentH = -1;
+  Map<String, String> _shortcuts = {};
+  bool _clipChip = false;
 
   // ---- typing state
   bool _symbols = false;
@@ -221,7 +225,19 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
 
   bool get _viMode => s.lang == 'vi' && !_plain;
   bool get _dark => s.theme == 'dark' || (s.theme == 'auto' && _sysDark);
-  GlassPalette get _pal => _dark ? GlassPalette.darkGlass : GlassPalette.lightGlass;
+  GlassPalette? _palCache;
+  String _palKey = '';
+  GlassPalette get _pal {
+    final k = '$_dark|${s.accent}|${s.frost}';
+    if (k != _palKey || _palCache == null) {
+      _palKey = k;
+      _palCache = paletteFor(dark: _dark, accent: s.accent, frost: s.frost);
+    }
+    return _palCache!;
+  }
+
+  double get _radius => s.radius == 'small' ? 9 : (s.radius == 'large' ? 19 : 13);
+  double get _barH => s.strip ? 44 : 18;
 
   @override
   void initState() {
@@ -253,6 +269,7 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
         _onStart(Map<dynamic, dynamic>.from(call.arguments as Map));
         break;
       case 'metrics':
+        _sentH = -1;
         setState(() => _applyMetrics(Map<dynamic, dynamic>.from(call.arguments as Map)));
         break;
       case 'resetComposing':
@@ -272,6 +289,8 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
     _padL = (a['padL'] as num?)?.toDouble() ?? _padL;
     _padR = (a['padR'] as num?)?.toDouble() ?? _padR;
     _padB = (a['padB'] as num?)?.toDouble() ?? _padB;
+    _landscape = a['landscape'] == true;
+    _tablet = a['tablet'] == true;
   }
 
   void _onStart(Map<dynamic, dynamic> a) {
@@ -282,6 +301,15 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
     _engine.oldStyle = s.toneStyle == 'old';
     _loadUser(prefs['userdict']);
     _recent = (prefs['recentEmoji'] ?? '').split(' ').where((e) => e.isNotEmpty).toList();
+    _shortcuts = {};
+    try {
+      final sc = prefs['shortcuts'];
+      if (sc != null && sc.isNotEmpty) {
+        final m = jsonDecode(sc) as Map<String, dynamic>;
+        _shortcuts = {for (final e in m.entries) e.key.toLowerCase(): '${e.value}'};
+      }
+    } catch (_) {}
+    _sentH = -1;
     _plain = a['plain'] == true;
     _incognito = a['incognito'] == true;
     _enterAction = (a['enterAction'] as num?)?.toInt() ?? 0;
@@ -419,7 +447,29 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
     setState(() {});
   }
 
+  bool _expandShortcut() {
+    if (_shortcuts.isEmpty || _plain) return false;
+    final typed = _engine.isComposing ? _engine.text : _enBuf;
+    if (typed.isEmpty) return false;
+    final ex = _shortcuts[typed.toLowerCase()];
+    if (ex == null) return false;
+    if (_engine.isComposing) {
+      _c('commit', '$ex ');
+      _engine.reset();
+    } else {
+      _c('deleteBefore', _enBuf.length);
+      _c('text', '$ex ');
+      _enBuf = '';
+    }
+    _tail = _trimTail('$_tail$ex ');
+    _lastWord = '';
+    _swipeAlt = [];
+    _afterTextChange();
+    return true;
+  }
+
   void _space() {
+    if (_expandShortcut()) return;
     final dbl = s.doubleSpace &&
         !_plain &&
         !_engine.isComposing &&
@@ -512,7 +562,28 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
 
   // ============================================================ suggestions
 
+  String _clipPreview() {
+    final t = _clip.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return t.length > 24 ? '${t.substring(0, 24)}…' : t;
+  }
+
   void _refreshChips() {
+    _clipChip = false;
+    _refreshChipsCore();
+    if (_chips.isEmpty &&
+        s.suggest &&
+        s.clipSuggest &&
+        !_plain &&
+        !_incognito &&
+        _clip.isNotEmpty &&
+        !_engine.isComposing &&
+        _enBuf.isEmpty) {
+      _chips = [_clipPreview()];
+      _clipChip = true;
+    }
+  }
+
+  void _refreshChipsCore() {
     if (!s.suggest || _plain) {
       _chips = [];
       return;
@@ -536,6 +607,12 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
     if (i >= _chips.length) return;
     final w = _chips[i];
     _c('sound', 'standard');
+    if (_clipChip) {
+      final t = _clip;
+      _clip = '';
+      _insert(t);
+      return;
+    }
     if (_swipeAlt.isNotEmpty && !_engine.isComposing && _enBuf.isEmpty) {
       _c('deleteBefore', _swipeLen);
       _c('text', '$w ');
@@ -627,7 +704,7 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
     final area = Rect.fromLTRB(left + _padL, 4, left + kbW - _padR, size.height - _padB);
     final rows = _rows;
     final sig = '${size.width.round()}x${size.height.round()}|$_symbols|$_sym2|${rows.length}|'
-        '${_shift.index}|$_enterAction|${s.oneHand}|$_dark|${s.method}|${s.lang}|$_plain|$_padL|$_padR|$_padB';
+        '${_shift.index}|$_enterAction|${s.oneHand}|$_dark|${s.method}|${s.lang}|$_plain|$_padL|$_padR|$_padB|$_radius|${s.accent}|${s.frost}';
     if (sig == _sig) return;
     _sig = sig;
     _area = area;
@@ -759,7 +836,7 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
         _repeat = Timer.periodic(const Duration(milliseconds: 45), (_) => _backspace());
       });
     } else if (v.def.alts.isNotEmpty || t == KT.globe) {
-      p.lp = Timer(const Duration(milliseconds: 340), () => _longPress(p));
+      p.lp = Timer(Duration(milliseconds: s.longPressMs), () => _longPress(p));
     }
     _tick.bump();
   }
@@ -891,11 +968,28 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
 
   // ================================================================== build
 
-  static const double _barH = 44;
+  double _desiredHeight() {
+    final rows = _rows.length;
+    final scale = s.height == 'low' ? 0.88 : (s.height == 'high' ? 1.12 : 1.0);
+    double row = _landscape ? 34.0 : 50.0;
+    if (_tablet) row += _landscape ? 10 : 6;
+    return (_barH + 4 + rows * row * scale + _padB).roundToDouble();
+  }
+
+  void _syncHeight() {
+    final h = _desiredHeight();
+    if (h != _sentH) {
+      _sentH = h;
+      _c('setHeight', h);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final pal = _pal;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncHeight();
+    });
     return LayoutBuilder(builder: (ctx, c) {
       final size = Size(c.maxWidth, c.maxHeight);
       return Stack(
@@ -973,7 +1067,7 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
               children: [
                 Positioned.fill(
                   child: RepaintBoundary(
-                    child: CustomPaint(painter: _KeysPainter(_vis, pal, _tc, _ver)),
+                    child: CustomPaint(painter: _KeysPainter(_vis, pal, _tc, _ver, _radius)),
                   ),
                 ),
                 for (final v in _vis)
@@ -1071,50 +1165,105 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
 
   // ------------------------------------------------------------ top bar
 
+  void _setStrip(bool v) {
+    setState(() => s.strip = v);
+    _setPref('strip', '$v');
+  }
+
   Widget _bar(GlassPalette pal, double width) {
-    final showChips = _chips.isNotEmpty && !_toolbarManual;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(_padL + 2, 4, _padR + 2, 0),
-      child: Row(
-        children: [
-          BarBtn(
-            icon: showChips ? Icons.apps_rounded : (_chips.isNotEmpty ? Icons.more_horiz_rounded : Icons.apps_rounded),
-            pal: pal,
-            label: 'Công cụ',
-            enabled: _chips.isNotEmpty,
-            onTap: () => setState(() => _toolbarManual = !_toolbarManual),
+    if (!s.strip) {
+      // Collapsed: only a slim handle. Tap or swipe up to bring the strip back.
+      return Semantics(
+        button: true,
+        label: 'Hiện dải gợi ý',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _setStrip(true),
+          onVerticalDragEnd: (d) {
+            if ((d.primaryVelocity ?? 0) < -150) _setStrip(true);
+          },
+          child: Center(
+            child: Container(
+              width: 42,
+              height: 5,
+              decoration: BoxDecoration(color: pal.sub, borderRadius: BorderRadius.circular(3)),
+            ),
           ),
-          Expanded(child: showChips ? _chipRow(pal) : _toolbar(pal)),
-        ],
+        ),
+      );
+    }
+    final showChips = _chips.isNotEmpty && !_toolbarManual;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragEnd: (d) {
+        if ((d.primaryVelocity ?? 0) > 250) _setStrip(false); // swipe down to hide
+      },
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(_padL + 4, 6, _padR + 4, 2),
+        child: Row(
+          children: [
+            if (_chips.isNotEmpty)
+              BarBtn(
+                icon: showChips ? Icons.apps_rounded : Icons.short_text_rounded,
+                pal: pal,
+                label: 'Công cụ',
+                width: 40,
+                onTap: () => setState(() => _toolbarManual = !_toolbarManual),
+              ),
+            Expanded(child: showChips ? _chipRow(pal) : _toolbar(pal)),
+          ],
+        ),
       ),
     );
   }
 
   Widget _chipRow(GlassPalette pal) {
+    final n = math.min(_chips.length, 3);
+    final typing = _engine.isComposing || _enBuf.isNotEmpty;
     return Row(
       children: [
-        for (int i = 0; i < _chips.length && i < 3; i++) ...[
-          if (i > 0) Container(width: 1, height: 22, color: pal.rimBottom),
+        for (int i = 0; i < n; i++)
           Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => _pickChip(i),
-              child: Center(
-                child: Text(
-                  _chips[i],
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: pal.text,
-                    fontSize: 17,
-                    fontWeight: i == 0 && _engine.isComposing ? FontWeight.w600 : FontWeight.w400,
-                    decoration: TextDecoration.none,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                child: CustomPaint(
+                  painter: GlassPainter(
+                    kind: (i == 0 && typing) ? GlassKind.active : GlassKind.normal,
+                    pal: pal,
+                    radius: 17,
+                  ),
+                  child: Center(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_clipChip)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: Icon(Icons.content_paste_rounded, size: 16, color: pal.sub),
+                          ),
+                        Flexible(
+                          child: Text(
+                            _chips[i],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: pal.text,
+                              fontSize: 16,
+                              fontWeight: (i == 0 && typing) ? FontWeight.w600 : FontWeight.w400,
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ],
       ],
     );
   }
@@ -1126,6 +1275,7 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
         BarBtn(
           icon: Icons.emoji_emotions_outlined,
           pal: pal,
+          width: 38,
           label: 'Emoji',
           onTap: () {
             _commitComposing();
@@ -1135,6 +1285,7 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
         BarBtn(
           icon: Icons.content_paste_rounded,
           pal: pal,
+          width: 38,
           label: 'Dán',
           enabled: _clip.isNotEmpty,
           onTap: () => _insert(_clip),
@@ -1142,6 +1293,7 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
         BarBtn(
           icon: Icons.edit_note_rounded,
           pal: pal,
+          width: 38,
           label: 'Chỉnh sửa văn bản',
           onTap: () {
             _commitComposing();
@@ -1151,6 +1303,7 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
         BarBtn(
           icon: Icons.swap_horiz_rounded,
           pal: pal,
+          width: 38,
           label: 'Chế độ một tay',
           onTap: () {
             final n = s.oneHand == 'off' ? 'right' : (s.oneHand == 'right' ? 'left' : 'off');
@@ -1161,14 +1314,23 @@ class _GlassKeyboardState extends State<GlassKeyboard> with SingleTickerProvider
         BarBtn(
           icon: Icons.settings_outlined,
           pal: pal,
+          width: 38,
           label: 'Cài đặt',
           onTap: () => _c('openSettings'),
         ),
         BarBtn(
           icon: Icons.keyboard_hide_outlined,
           pal: pal,
+          width: 38,
           label: 'Ẩn bàn phím',
           onTap: () => _c('hide'),
+        ),
+        BarBtn(
+          icon: Icons.expand_more_rounded,
+          pal: pal,
+          width: 38,
+          label: 'Ẩn dải gợi ý',
+          onTap: () => _setStrip(false),
         ),
       ],
     );
@@ -1185,11 +1347,18 @@ void _paintContent(Canvas canvas, _Vis v, GlassPalette pal, TextCache tc, {doubl
   } else if (v.text != null && v.text!.isNotEmpty) {
     tp = tc.text(v.text!, v.size * scale, color);
   }
-  if (tp != null) tc.paintCentered(canvas, tp, v.tile.center);
+  if (tp != null) {
+    var c = v.tile.center;
+    if (v.def.type == KT.char && (v.def.label == ',' || v.def.label == '.')) {
+      c = c.translate(0, -v.size * 0.3);
+    }
+    tc.paintCentered(canvas, tp, c);
+  }
 }
 
 class _KeysPainter extends CustomPainter {
-  _KeysPainter(this.vis, this.pal, this.tc, this.version);
+  _KeysPainter(this.vis, this.pal, this.tc, this.version, this.radius);
+  final double radius;
   final List<_Vis> vis;
   final GlassPalette pal;
   final TextCache tc;
@@ -1201,14 +1370,14 @@ class _KeysPainter extends CustomPainter {
       if (v.def.type == KT.spacer) continue;
       canvas.save();
       canvas.translate(v.tile.left, v.tile.top);
-      GlassPainter(kind: v.kind, pal: pal).paint(canvas, v.tile.size);
+      GlassPainter(kind: v.kind, pal: pal, radius: radius).paint(canvas, v.tile.size);
       canvas.restore();
       _paintContent(canvas, v, pal, tc);
     }
   }
 
   @override
-  bool shouldRepaint(_KeysPainter old) => old.version != version || old.pal != pal;
+  bool shouldRepaint(_KeysPainter old) => old.version != version || old.pal != pal || old.radius != radius;
 }
 
 class _OverlayPainter extends CustomPainter {
@@ -1229,7 +1398,7 @@ class _OverlayPainter extends CustomPainter {
       final v = p.vis;
       canvas.save();
       canvas.translate(v.tile.left, v.tile.top);
-      GlassPainter(kind: GlassKind.pressed, pal: pal).paint(canvas, v.tile.size);
+      GlassPainter(kind: GlassKind.pressed, pal: pal, radius: st._radius).paint(canvas, v.tile.size);
       canvas.restore();
       _paintContent(canvas, v, pal, st._tc);
 
@@ -1246,7 +1415,7 @@ class _OverlayPainter extends CustomPainter {
     );
     canvas.save();
     canvas.translate(r.left, r.top);
-    GlassPainter(kind: GlassKind.pressed, pal: pal, radius: 14).paint(canvas, r.size);
+    GlassPainter(kind: GlassKind.pressed, pal: pal, radius: st._radius + 3).paint(canvas, r.size);
     canvas.restore();
     final tp = st._tc.text(v.text ?? '', 30, pal.text);
     st._tc.paintCentered(canvas, tp, r.center);
@@ -1268,7 +1437,7 @@ class _OverlayPainter extends CustomPainter {
       if (i == p.popupSel) {
         canvas.drawRRect(
           RRect.fromRectAndRadius(cell, const Radius.circular(10)),
-          Paint()..color = const Color(0xFF4A8CFF),
+          Paint()..color = pal.accentSolid,
         );
       }
       final tp = st._tc.text(
@@ -1294,7 +1463,7 @@ class _OverlayPainter extends CustomPainter {
         ..strokeWidth = 9
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
-        ..color = const Color(0x554A8CFF)
+        ..color = pal.accent[0]
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
     canvas.drawPath(

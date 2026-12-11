@@ -12,6 +12,10 @@ tab *Actions* → *Build APK* → tải `GlassKeyboard-apk` (chứa `GlassKeyboa
 Mở APK → mở app *Glass Keyboard* → **1 Bật bàn phím** → **2 Chọn làm bàn phím đang dùng**.
 
 ## Tính năng
+- Giao diện hiện đại: phím bo tròn, dải gợi ý dạng viên thuốc, 5 màu nhấn, 3 mức độ mờ nền, 3 mức bo góc
+- Dải gợi ý ẩn được: vuốt xuống để thu gọn, chạm/vuốt lên thanh nhỏ để hiện lại
+- Phím tắt gõ nhanh (sdt → số điện thoại), gợi ý nội dung clipboard, từ điển cá nhân chỉnh sửa được
+- Tab cài đặt chia 5 mục: Tổng quan · Gõ phím · Giao diện · Cử chỉ · Dữ liệu
 - Gõ tiếng Việt Telex / VNI (đặt dấu cũ *hòa* hoặc mới *hoà*), hủy dấu bằng gõ lặp, English
 - Gợi ý từ, học từ người dùng, gợi ý từ tiếp theo, vuốt để gõ (kể cả tiếng Việt)
 - Emoji (gần đây + 9 nhóm), bảng chỉnh sửa (chọn tất cả/cắt/sao chép/dán/mũi tên), dán từ clipboard

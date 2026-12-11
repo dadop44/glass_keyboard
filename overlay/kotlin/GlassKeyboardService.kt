@@ -15,6 +15,7 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
@@ -41,6 +42,8 @@ class GlassKeyboardService : InputMethodService() {
     private var insetL = 0
     private var insetR = 0
     private var insetB = 0
+    private var heightOverridePx = -1 // exact height requested by Dart
+    private var reachesBottom = false // keyboard window is drawn behind the navigation bar
 
     private val density get() = resources.displayMetrics.density
 
@@ -68,9 +71,10 @@ class GlassKeyboardService : InputMethodService() {
         val fv = FlutterView(this, texture)
         fv.attachToFlutterEngine(e)
         flutterView = fv
+        fv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateReach() }
 
         val frame = FrameLayout(this)
-        frame.addView(fv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx()))
+        frame.addView(fv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, currentHeightPx()))
         // Gesture-navigation bar / 3-button bar / display cut-outs.
         frame.setOnApplyWindowInsetsListener { _, wi ->
             readInsets(wi)
@@ -104,7 +108,39 @@ class GlassKeyboardService : InputMethodService() {
 
     private fun padLdp() = maxOf(insetL / density, if (isGestureNav()) 14f else 3f)
     private fun padRdp() = maxOf(insetR / density, if (isGestureNav()) 14f else 3f)
-    private fun padBdp() = 8f + insetB / density
+    private fun navBarPx(): Int {
+        for (name in listOf("navigation_bar_frame_height", "navigation_bar_height")) {
+            val id = resources.getIdentifier(name, "dimen", "android")
+            if (id > 0) return resources.getDimensionPixelSize(id)
+        }
+        return (24 * density).toInt()
+    }
+
+    /**
+     * Newer Android versions draw the keyboard window edge-to-edge, behind the
+     * navigation bar (gesture pill, hide-keyboard chevron, IME switcher). The
+     * insets are often reported as 0 for this window, so detect it directly.
+     */
+    private fun updateReach() {
+        val fv = flutterView ?: return
+        if (!fv.isAttachedToWindow || fv.height <= 0) return
+        val loc = IntArray(2)
+        fv.getLocationOnScreen(loc)
+        val bottom = loc[1] + fv.height
+        val full = if (Build.VERSION.SDK_INT >= 30)
+            (getSystemService(Context.WINDOW_SERVICE) as WindowManager).currentWindowMetrics.bounds.height()
+        else resources.displayMetrics.heightPixels
+        val reaches = bottom >= full - 2
+        if (reaches != reachesBottom) {
+            reachesBottom = reaches
+            applyMetrics()
+        }
+    }
+
+    private fun padBdp(): Float {
+        val nav = if (reachesBottom && (!isLandscape() || isGestureNav())) navBarPx() else 0
+        return 8f + maxOf(insetB, nav) / density
+    }
 
     private fun heightPx(): Int {
         val p = Prefs.all(this)
@@ -114,7 +150,8 @@ class GlassKeyboardService : InputMethodService() {
         var row = if (isLandscape()) 34f else 50f
         if (tablet) row += if (isLandscape()) 10f else 6f
         row *= scale
-        val dp = 44f + 4f + rows * row + padBdp()
+        val bar = if (p["strip"] == "false") 18f else 44f
+        val dp = bar + 4f + rows * row + padBdp()
         return (dp * density).toInt()
     }
 
@@ -125,18 +162,28 @@ class GlassKeyboardService : InputMethodService() {
         "dark" to isDark(),
         "landscape" to isLandscape(),
         "gesture" to isGestureNav(),
+        "tablet" to (resources.configuration.smallestScreenWidthDp >= 600),
     )
 
-    private fun applyMetrics() {
-        flutterView?.let {
-            it.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx())
-            it.requestLayout()
+    private fun currentHeightPx() = if (heightOverridePx > 0) heightOverridePx else heightPx()
+
+    private fun applyHeight() {
+        val fv = flutterView ?: return
+        val h = currentHeightPx()
+        if (fv.layoutParams?.height != h) {
+            fv.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, h)
+            fv.requestLayout()
         }
+    }
+
+    private fun applyMetrics() {
+        applyHeight()
         channel?.invokeMethod("metrics", metrics())
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        heightOverridePx = -1 // Dart recomputes for the new orientation
         applyMetrics()
     }
 
@@ -206,6 +253,7 @@ class GlassKeyboardService : InputMethodService() {
     override fun onWindowShown() {
         super.onWindowShown()
         engine?.lifecycleChannel?.appIsResumed()
+        flutterView?.post { updateReach() }
         try {
             val w = window?.window ?: return
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -279,6 +327,10 @@ class GlassKeyboardService : InputMethodService() {
                 )
             }
             "getState" -> ret = lastPayload
+            "setHeight" -> {
+                heightOverridePx = ((call.arguments as Number).toDouble() * density).toInt()
+                applyHeight()
+            }
             "hide" -> requestHideSelf(0)
             "openSettings" -> startActivity(
                 Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

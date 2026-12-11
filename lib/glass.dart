@@ -4,6 +4,37 @@ Color _w(int a) => Color.fromARGB(a, 255, 255, 255);
 
 enum GlassKind { normal, special, accent, active, pressed }
 
+/// Accent colours offered in settings (r, g, b).
+const Map<String, List<int>> accentColors = {
+  'blue': [74, 140, 255],
+  'purple': [150, 100, 255],
+  'green': [52, 199, 130],
+  'orange': [255, 149, 58],
+  'pink': [255, 92, 150],
+};
+
+Color accentColorOf(String name) {
+  final c = accentColors[name] ?? accentColors['blue']!;
+  return Color.fromARGB(255, c[0], c[1], c[2]);
+}
+
+/// Builds the palette for a theme, accent colour and frost (panel opacity) level.
+GlassPalette paletteFor({required bool dark, String accent = 'blue', String frost = 'normal'}) {
+  final base = dark ? GlassPalette.darkGlass : GlassPalette.lightGlass;
+  final c = accentColors[accent] ?? accentColors['blue']!;
+  final r = c[0], g = c[1], b = c[2];
+  final top = Color.fromARGB(dark ? 0xD0 : 0xEE, r, g, b);
+  final bottom = Color.fromARGB(dark ? 0x96 : 0xD2, (r * 0.62).round(), (g * 0.62).round(), (b * 0.88).round());
+  final int a;
+  if (dark) {
+    a = frost == 'clear' ? 0x2A : (frost == 'frosted' ? 0x8C : 0x4E);
+  } else {
+    a = frost == 'clear' ? 0x40 : (frost == 'frosted' ? 0xB4 : 0x6E);
+  }
+  final tint = dark ? Color.fromARGB(a, 0x0E, 0x16, 0x2E) : Color.fromARGB(a, 0xEC, 0xF2, 0xFF);
+  return base.copyWith(panelTint: tint, accent: [top, bottom], accentSolid: Color.fromARGB(255, r, g, b));
+}
+
 /// Colours for the glass look. Two variants: dark glass (white text) and
 /// light glass (dark text).
 class GlassPalette {
@@ -23,6 +54,7 @@ class GlassPalette {
     required this.highlight,
     required this.shadow,
     required this.popup,
+    required this.accentSolid,
   });
 
   final bool dark;
@@ -40,6 +72,28 @@ class GlassPalette {
   final Color highlight;
   final Color shadow;
   final Color popup;
+  final Color accentSolid;
+
+  GlassPalette copyWith({Color? panelTint, List<Color>? accent, Color? accentSolid}) {
+    return GlassPalette(
+      dark: dark,
+      text: text,
+      sub: sub,
+      panelTint: panelTint ?? this.panelTint,
+      panel: panel,
+      key: key,
+      special: special,
+      accent: accent ?? this.accent,
+      active: active,
+      pressed: pressed,
+      rimTop: rimTop,
+      rimBottom: rimBottom,
+      highlight: highlight,
+      shadow: shadow,
+      popup: popup,
+      accentSolid: accentSolid ?? this.accentSolid,
+    );
+  }
 
   static const GlassPalette darkGlass = GlassPalette(
     dark: true,
@@ -57,6 +111,7 @@ class GlassPalette {
     highlight: Color(0x78FFFFFF),
     shadow: Color(0x2E000000),
     popup: Color(0xE61B2440),
+    accentSolid: Color(0xFF4A8CFF),
   );
 
   static const GlassPalette lightGlass = GlassPalette(
@@ -75,6 +130,7 @@ class GlassPalette {
     highlight: Color(0xA0FFFFFF),
     shadow: Color(0x24324A5A),
     popup: Color(0xF2FFFFFF),
+    accentSolid: Color(0xFF4A8CFF),
   );
 }
 
@@ -85,7 +141,7 @@ class GlassPainter extends CustomPainter {
     required this.kind,
     this.pal = GlassPalette.darkGlass,
     this.pressed = false,
-    this.radius = 11,
+    this.radius = 13,
   });
 
   final GlassKind kind;
@@ -173,7 +229,7 @@ class PanelPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const r = Radius.circular(28);
+    const r = Radius.circular(32);
     final rrect = RRect.fromLTRBAndCorners(0, 0, size.width, size.height + 40, topLeft: r, topRight: r);
     final rect = Offset.zero & size;
     canvas.drawRRect(rrect, Paint()..color = pal.panelTint);
